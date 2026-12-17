@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>id 3107 - Samurai & Sakura Visualizer</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: #07050c;
+      color: #f8eef4;
+      font-family: "Segoe UI", Arial, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    .hud {
+      position: fixed;
+      bottom: 16px;
+      right: 18px;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      font-size: 12.5px;
+      color: rgba(245, 205, 220, 0.92);
+      max-width: calc(100vw - 36px);
+    }
+
+    .hud button {
+      background: rgba(255, 115, 155, 0.18);
+      border: 1px solid rgba(255, 155, 185, 0.45);
+      color: #ffe6ee;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12.5px;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    .hud button:hover {
+      background: rgba(255, 125, 165, 0.35);
+      transform: translateY(-1px);
+    }
+
+    .hud button.active {
+      background: rgba(255, 95, 145, 0.55);
+      border-color: #ffc2d4;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <div class="hud">
+    <span id="counter">Dòng 1/12</span>
+    <span style="opacity:0.6">|</span>
+    <span>Nhấn <b>SPACE</b> chuyển lời · <b>↑ / ↓</b> lùi/tiến</span>
+    <button id="prevBtn" title="Câu trước">↑</button>
+    <button id="nextBtn" title="Câu tiếp">↓</button>
+    <button id="autoBtn" class="active">Tự động: Bật</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const counterEl = document.getElementById("counter");
+    const autoBtn = document.getElementById("autoBtn");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+
+    let width = (canvas.width = window.innerWidth);
+    let height = (canvas.height = window.innerHeight);
+
+    window.addEventListener("resize", () => {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    });
+
+    // Lời bài hát id 3107
+    const LYRICS = [
+      "Ba giờ sáng, anh vẫn chưa thể ngủ",
+      "Nhìn lên trần nhà nhớ về em",
+      "Những kỷ niệm ngày xưa nay đâu rồi",
+      "Chỉ còn lại đây nỗi nhớ không tên",
+      "Ba nghìn một trăm linh bảy ngày qua",
+      "Anh vẫn tự hỏi sao ta xa nhau",
+      "Dù cho thời gian có làm phai nhòa",
+      "Tình yêu năm ấy vẫn vẹn nguyên màu",
+      "Em đi xa mang theo cả bầu trời",
+      "Để lại đây những giấc mơ còn dang dở",
+      "3107... kỷ niệm không rời",
+      "Vẫn mong một ngày ta gặp lại nhau...",
+    ];
+
+    let currentIdx = 0;
+    let scrollY = height / 2;
+    let autoPlay = true;
+    let autoTimer = 0;
+    const AUTO_INTERVAL = 3.8;
+
+    function updateCounter() {
+      counterEl.textContent = `Dòng ${currentIdx + 1}/${LYRICS.length}`;
+    }
+    updateCounter();
+
+    function nextLine() {
+      currentIdx = (currentIdx + 1) % LYRICS.length;
+      autoTimer = 0;
+      updateCounter();
+    }
+
+    function prevLine() {
+      currentIdx = (currentIdx - 1 + LYRICS.length) % LYRICS.length;
+      autoTimer = 0;
+      updateCounter();
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (["Space", "ArrowDown", "ArrowRight"].includes(e.code)) {
+        e.preventDefault();
+        nextLine();
+      } else if (["ArrowUp", "ArrowLeft"].includes(e.code)) {
+        e.preventDefault();
+        prevLine();
+      }
+    });
+
+    nextBtn.addEventListener("click", nextLine);
+    prevBtn.addEventListener("click", prevLine);
+    autoBtn.addEventListener("click", () => {
+      autoPlay = !autoPlay;
+      autoTimer = 0;
+      autoBtn.textContent = autoPlay ? "Tự động: Bật" : "Tự động: Tắt";
+      autoBtn.classList.toggle("active", autoPlay);
+    });
+
+    // Sao nền dịu nhẹ trên bầu trời đêm
+    const stars = Array.from({ length: 140 }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 0.6 + Math.random() * 1.4,
+      phase: Math.random() * Math.PI * 2,
+    }));
+
+    // Cánh hoa anh đào rơi (Sakura)
+    const NUM_PETALS = 95;
+    function createPetal(randomY = false) {
+      return {
+        x: Math.random() * (width + 200) - 100,
+        y: randomY ? Math.random() * height : -20 - Math.random() * 120,
+        size: 6 + Math.random() * 9,
+        vy: 1.0 + Math.random() * 1.9,
+        vx: -0.6 - Math.random() * 1.1,
+        angle: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.045,
+        swayAmp: 0.6 + Math.random() * 1.6,
+        swayFreq: 1.2 + Math.random() * 1.8,
+        phase: Math.random() * Math.PI * 2,
+        hue: 338 + Math.random() * 18,
+        alpha: 0.58 + Math.random() * 0.38,
+      };
+    }
+    const petals = Array.from({ length: NUM_PETALS }, () => createPetal(true));
+
+    function drawBackground(elapsed) {
+      const bg = ctx.createLinearGradient(0, 0, 0, height);
+      bg.addColorStop(0, "#0b0714");
+      bg.addColorStop(0.55, "#140b1f");
+      bg.addColorStop(1, "#09060f");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+
+      for (const s of stars) {
+        const twinkle = 0.35 + 0.65 * Math.sin(elapsed * 2.0 + s.phase);
+        ctx.fillStyle = `rgba(255, 232, 240, ${(0.55 * twinkle).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.x % width, s.y % height, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawSakuraPetal(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      const s = p.size;
+      const grad = ctx.createLinearGradient(0, -s, 0, s);
+      grad.addColorStop(0, `hsla(${p.hue}, 100%, 92%, ${p.alpha})`);
+      grad.addColorStop(0.55, `hsla(${p.hue}, 95%, 80%, ${p.alpha})`);
+      grad.addColorStop(1, `hsla(${p.hue - 6}, 85%, 68%, ${p.alpha * 0.9})`);
+      ctx.fillStyle = grad;
+
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.7);
+      ctx.bezierCurveTo(-s * 0.95, s * 0.2, -s * 0.85, -s * 0.95, -s * 0.16, -s * 0.85);
+      ctx.lineTo(0, -s * 0.55);
+      ctx.lineTo(s * 0.16, -s * 0.85);
+      ctx.bezierCurveTo(s * 0.85, -s * 0.95, s * 0.95, s * 0.2, 0, s * 0.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function updateAndDrawPetals(elapsed, layer) {
+      for (const p of petals) {
+        if (layer === "back" && p.size >= 10) continue;
+        if (layer === "front" && p.size < 10) continue;
+
+        p.x += p.vx + Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp;
+        p.y += p.vy;
+        p.angle += p.spin;
+
+        if (p.y > height + 30 || p.x < -80) {
+          Object.assign(p, createPetal(false));
+          p.x = Math.random() * (width + 180);
+        }
+        drawSakuraPetal(p);
+      }
+    }
+
+    // Vẽ kiếm sĩ Samurai lớn hơn bên trái, một tay cầm kiếm chĩa xuống phía lời bài hát
+    function drawSamurai(elapsed) {
+      const isMobile = width < 640;
+      const scale = isMobile
+        ? Math.min(width / 540, height / 760) * 1.15
+        : Math.min(width / 1100, height / 680) * 1.24;
+
+      const baseX = isMobile ? width * 0.23 : width * 0.23;
+      const baseY = isMobile ? height * 0.84 : height * 0.82;
+      const breathe = Math.sin(elapsed * 2.0) * 2.5;
+      const wind = Math.sin(elapsed * 3.1) * 16;
+      const wind2 = Math.cos(elapsed * 2.4) * 12;
+
+      ctx.save();
+      ctx.translate(baseX, baseY);
+      ctx.scale(scale, scale);
+
+      // 1. Vầng trăng đỏ lớn phía sau Samurai
+      const moonY = -238;
+      const moonGlow = ctx.createRadialGradient(0, moonY, 65, 0, moonY, 240);
+      moonGlow.addColorStop(0, "rgba(255, 85, 115, 0.44)");
+      moonGlow.addColorStop(0.55, "rgba(210, 45, 80, 0.16)");
+      moonGlow.addColorStop(1, "rgba(20, 5, 18, 0)");
+      ctx.fillStyle = moonGlow;
+      ctx.beginPath();
+      ctx.arc(0, moonY, 240, 0, Math.PI * 2);
+      ctx.fill();
+
+      const moonGrad = ctx.createLinearGradient(0, moonY - 126, 0, moonY + 126);
+      moonGrad.addColorStop(0, "#ff8da1");
+      moonGrad.addColorStop(0.55, "#e6395a");
+      moonGrad.addColorStop(1, "#8f1832");
+      ctx.fillStyle = moonGrad;
+      ctx.beginPath();
+      ctx.arc(0, moonY, 124, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Mặt đất / hào quang nhẹ dưới chân
+      const groundGrad = ctx.createRadialGradient(0, 10, 12, 0, 10, 175);
+      groundGrad.addColorStop(0, "rgba(255, 120, 155, 0.26)");
+      groundGrad.addColorStop(1, "rgba(5, 5, 12, 0)");
+      ctx.fillStyle = groundGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 10, 175, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Khăn choàng bay trong gió phía sau
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(-18, -238 + breathe);
+      ctx.bezierCurveTo(-92, -256 + wind * 0.4, -152, -206 + wind, -214, -172 + wind * 1.2);
+      ctx.bezierCurveTo(-158, -186 + wind2, -96, -216 + wind * 0.3, -14, -220 + breathe);
+      ctx.closePath();
+      const scarfGrad = ctx.createLinearGradient(-214, -220, -14, -220);
+      scarfGrad.addColorStop(0, "rgba(255, 75, 105, 0.2)");
+      scarfGrad.addColorStop(0.55, "#d6284a");
+      scarfGrad.addColorStop(1, "#9b1330");
+      ctx.fillStyle = scarfGrad;
+      ctx.fill();
+      ctx.restore();
+
+      // 4. Áo choàng haori tung bay
+      ctx.fillStyle = "#120d1a";
+      ctx.beginPath();
+      ctx.moveTo(-36, -210 + breathe);
+      ctx.quadraticCurveTo(-98, -110, -125 - wind * 0.6, -2);
+      ctx.lineTo(-42, -8);
+      ctx.lineTo(28, -4);
+      ctx.lineTo(68 + wind * 0.3, -10);
+      ctx.quadraticCurveTo(56, -125, 36, -210 + breathe);
+      ctx.closePath();
+      ctx.fill();
+
+      // 5. Chân & quần hakama
+      ctx.fillStyle = "#0e0a16";
+      ctx.beginPath();
+      ctx.moveTo(-34, -115);
+      ctx.lineTo(-56, -10);
+      ctx.lineTo(-14, -10);
+      ctx.lineTo(-6, -108);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(6, -108);
+      ctx.lineTo(20, -10);
+      ctx.lineTo(64, -10);
+      ctx.lineTo(36, -115);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 145, 175, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-50, -32); ctx.lineTo(-22, -32);
+      ctx.moveTo(26, -32); ctx.lineTo(56, -32);
+      ctx.stroke();
+
+      ctx.fillStyle = "#1b1426";
+      ctx.fillRect(-62, -10, 44, 10);
+      ctx.fillRect(22, -10, 46, 10);
+
+      // 6. Thân áo giáp (do) & thắt lưng obi đỏ
+      ctx.fillStyle = "#181124";
+      ctx.beginPath();
+      ctx.moveTo(-40, -218 + breathe);
+      ctx.lineTo(40, -218 + breathe);
+      ctx.lineTo(34, -115);
+      ctx.lineTo(-34, -115);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 160, 185, 0.28)";
+      ctx.lineWidth = 2;
+      for (let y = -196; y <= -136; y += 16) {
+        ctx.beginPath();
+        ctx.moveTo(-34, y + breathe);
+        ctx.quadraticCurveTo(0, y + 6 + breathe, 34, y + breathe);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#b81d3d";
+      ctx.fillRect(-37, -128, 74, 18);
+      ctx.strokeStyle = "#ff85a2";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-37, -128, 74, 18);
+
+      // 7. Giáp vai (sode)
+      function drawSode(side) {
+        ctx.save();
+        ctx.translate(side * 44, -215 + breathe);
+        ctx.rotate(side * 0.28);
+        ctx.fillStyle = "#1d142b";
+        ctx.strokeStyle = "rgba(255, 140, 175, 0.45)";
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.roundRect(-22, i * 14, 44, 13, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      drawSode(-1);
+      drawSode(1);
+
+      // Tay phải vươn ra giữ chuôi kiếm đang chĩa xuống phía lời nhạc
+      ctx.strokeStyle = "#1d142b";
+      ctx.lineWidth = 14;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(38, -198 + breathe);
+      ctx.quadraticCurveTo(58, -172 + breathe, 48, -152 + breathe);
+      ctx.stroke();
+
+      // 8. Thanh kiếm katana cầm một tay chĩa chéo xuống phần lời bài hát
+      ctx.save();
+      ctx.translate(46, -150 + breathe);
+      ctx.rotate(0.46); // Chĩa chéo xuống dưới-phải về phía lời bài hát
+
+      // Chuôi kiếm (tsuka) & chắn kiếm (tsuba) ở phía gần tay cầm
+      ctx.fillStyle = "#e2b15b";
+      ctx.fillRect(0, -13, 6, 26);
+
+      ctx.fillStyle = "#191124";
+      ctx.fillRect(-52, -4.5, 52, 9);
+      ctx.strokeStyle = "#e6395a";
+      ctx.lineWidth = 1.8;
+      for (let x = -46; x <= -10; x += 9) {
+        ctx.beginPath();
+        ctx.moveTo(x, -4.5);
+        ctx.lineTo(x + 4.5, 4.5);
+        ctx.moveTo(x + 4.5, -4.5);
+        ctx.lineTo(x, 4.5);
+        ctx.stroke();
+      }
+
+      // Lưỡi kiếm vươn dài xuống dưới-phải, ánh sáng dịu để không lấn át chữ
+      ctx.save();
+      ctx.shadowColor = "rgba(255, 175, 205, 0.65)";
+      ctx.shadowBlur = 10;
+      const bladeGrad = ctx.createLinearGradient(6, -3.5, 255, 3.5);
+      bladeGrad.addColorStop(0, "#ffffff");
+      bladeGrad.addColorStop(0.55, "#e6eef8");
+      bladeGrad.addColorStop(1, "#ffd9e6");
+      ctx.fillStyle = bladeGrad;
+      ctx.beginPath();
+      ctx.moveTo(6, -3.2);
+      ctx.lineTo(235, -2.2);
+      ctx.quadraticCurveTo(254, -0.5, 264, 5.5); // Mũi kiếm chĩa xuống nhẹ
+      ctx.lineTo(238, 3.5);
+      ctx.lineTo(6, 4.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Chớp sáng lướt dọc lưỡi kiếm
+      const glintPos = ((elapsed * 120) % 280) + 10;
+      if (glintPos <= 245) {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.beginPath();
+        ctx.ellipse(glintPos, 0, 12, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // 9. Đầu & Nón rơm Samurai (kasa)
+      ctx.fillStyle = "#0f0a17";
+      ctx.beginPath();
+      ctx.arc(0, -248 + breathe, 20, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffccd9";
+      ctx.fillRect(-8, -249 + breathe, 5, 2.2);
+      ctx.fillRect(3, -249 + breathe, 5, 2.2);
+
+      const hatGrad = ctx.createLinearGradient(0, -308 + breathe, 0, -244 + breathe);
+      hatGrad.addColorStop(0, "#3b233a");
+      hatGrad.addColorStop(0.65, "#191024");
+      hatGrad.addColorStop(1, "#0d0814");
+      ctx.fillStyle = hatGrad;
+      ctx.beginPath();
+      ctx.moveTo(-98, -248 + breathe);
+      ctx.quadraticCurveTo(0, -318 + breathe, 98, -248 + breathe);
+      ctx.quadraticCurveTo(0, -238 + breathe, -98, -248 + breathe);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 165, 190, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-92, -249 + breathe);
+      ctx.quadraticCurveTo(0, -316 + breathe, 92, -249 + breathe);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Tự động ngắt dòng vừa khung để không bao giờ bị cắt cụt chữ ở mép phải
+    function wrapText(text, maxWidth, font) {
+      ctx.font = font;
+      const words = text.split(" ");
+      const lines = [];
+      let current = "";
+      for (const w of words) {
+        const test = current ? `${current} ${w}` : w;
+        if (ctx.measureText(test).width <= maxWidth) {
+          current = test;
+        } else {
+          if (current) lines.push(current);
+          current = w;
+        }
+      }
+      if (current) lines.push(current);
+      return lines.length ? lines : [text];
+    }
+
+    function drawLyrics(dt, elapsed) {
+      const isMobile = width < 640;
+      const lyricX = isMobile ? Math.max(150, width * 0.41) : width * 0.50;
+      const maxLyricWidth = Math.max(150, width - lyricX - (isMobile ? 18 : 48));
+      const lineSpacing = isMobile ? 44 : 58;
+      const targetY = height * 0.48 - currentIdx * lineSpacing;
+      scrollY += (targetY - scrollY) * Math.min(1, dt * 8.5);
+
+      ctx.save();
+      // Vùng hiển thị rộng rãi, chừa chỗ cho thanh HUD dưới cùng
+      ctx.beginPath();
+      ctx.rect(lyricX - 10, 48, maxLyricWidth + 24, height - 126);
+      ctx.clip();
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+
+      const activeSize = isMobile ? 16.5 : 30;
+      const normalSize = isMobile ? 13 : 22;
+      const activeFont = `bold ${activeSize}px 'Segoe UI', Arial, sans-serif`;
+      const normalFont = `${normalSize}px 'Segoe UI', Arial, sans-serif`;
+
+      LYRICS.forEach((line, i) => {
+        const y = scrollY + i * lineSpacing;
+        if (y < 24 || y > height - 68) return;
+
+        if (i === currentIdx) {
+          const wrapped = wrapText(line, maxLyricWidth, activeFont);
+          const pulse = 1 + 0.015 * Math.sin(elapsed * 4);
+          const subGap = activeSize * 1.25;
+
+          ctx.save();
+          ctx.translate(lyricX, y - ((wrapped.length - 1) * subGap) / 2);
+          ctx.scale(pulse, pulse);
+          ctx.font = activeFont;
+          ctx.shadowColor = "rgba(255, 115, 155, 0.9)";
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = "#ffffff";
+          wrapped.forEach((subLine, idx) => {
+            ctx.fillText(subLine, 0, idx * subGap);
+          });
+          ctx.restore();
+        } else {
+          const dist = Math.abs(i - currentIdx);
+          const alpha = Math.max(0.18, 0.72 - dist * 0.16);
+          const wrapped = wrapText(line, maxLyricWidth, normalFont);
+          const subGap = normalSize * 1.25;
+
+          ctx.font = normalFont;
+          ctx.fillStyle = `rgba(240, 210, 225, ${alpha.toFixed(3)})`;
+          wrapped.forEach((subLine, idx) => {
+            ctx.fillText(subLine, lyricX, y - ((wrapped.length - 1) * subGap) / 2 + idx * subGap);
+          });
+        }
+      });
+
+      ctx.restore();
+    }
+
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      elapsed += dt;
+
+      if (autoPlay) {
+        autoTimer += dt;
+        if (autoTimer >= AUTO_INTERVAL) {
+          nextLine();
+        }
+      }
+
+      drawBackground(elapsed);
+      updateAndDrawPetals(elapsed, "back");
+      drawSamurai(elapsed);
+      drawLyrics(dt, elapsed);
+      updateAndDrawPetals(elapsed, "front");
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
